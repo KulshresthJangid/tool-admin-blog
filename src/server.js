@@ -1,4 +1,6 @@
 import { MongoClient } from 'mongodb'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createApp } from './app.js'
 import { makeRebuilder } from './rebuild.js'
 
@@ -7,6 +9,7 @@ const need = (k) => { if (!process.env[k]) { console.error(`Missing ${k} in the 
 const config = {
   adminPasswordHash: need('ADMIN_PASSWORD_HASH'),
   tokenSecret: need('TOKEN_SECRET'),
+  webDir: process.env.WEB_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist'),
   adminOrigins: (process.env.ADMIN_ORIGINS || 'https://buildwithkulshresth.com,http://localhost:5173,http://127.0.0.1:5173').split(','),
 }
 const client = new MongoClient(need('MONGO_URL'))

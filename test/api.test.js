@@ -5,6 +5,9 @@ import { createApp } from '../src/app.js'
 import { hashPassword } from '../src/auth.js'
 import { validatePost } from '../src/validate.js'
 import { makeRebuilder } from '../src/rebuild.js'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 
 const URL = process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018'
 let client, server, base, token
@@ -20,7 +23,8 @@ const call = (p, { method = 'GET', body, auth = true } = {}) => fetch(base + p, 
 before(async () => {
   client = new MongoClient(URL); await client.connect()
   const db = client.db('blogdb_test_' + process.pid); await db.dropDatabase()
-  const config = { adminPasswordHash: hashPassword('pw-123'), tokenSecret: 's3cret', adminOrigins: ['https://site.test'] }
+  const webDir = mkdtempSync(path.join(tmpdir(), 'web-')); writeFileSync(path.join(webDir, 'index.html'), '<html>editor</html>')
+  const config = { adminPasswordHash: hashPassword('pw-123'), tokenSecret: 's3cret', adminOrigins: ['https://site.test'], webDir }
   const rebuilder = makeRebuilder({ cmd: 'echo built', logFile: '/tmp/blog-api-test-rebuild.log' })
   server = createApp({ db, config, rebuilder }).listen(0)
   base = 'http://127.0.0.1:' + server.address().port
@@ -32,6 +36,8 @@ test('validation rejects bad posts and keeps only known fields', () => {
   assert.ok(validatePost(post({ body: [{ t: 'nope' }] })).errors.length)
   assert.ok(validatePost(post({ cta: { variant: 'x', hook: 'h' } })).errors.length)
   assert.ok(validatePost(post({ body: [{ t: 'sources', items: [{ label: 'a', url: 'ftp://x' }] }] })).errors.length)
+  assert.deepEqual(validatePost(post({ projectId: '' })).errors, [])
+  assert.ok(validatePost(post({ projectId: 5 })).errors.length)
   const ok = validatePost({ ...post(), junk: 1 })
   assert.deepEqual(ok.errors, []); assert.equal('junk' in ok.post, false); assert.equal(ok.post.status, 'published')
 })
@@ -77,4 +83,11 @@ test('admin CORS only for listed origins; public reads open', async () => {
   const b = await fetch(base + '/v1/admin/posts', { method: 'OPTIONS', headers: { Origin: 'https://site.test' } })
   assert.equal(b.headers.get('access-control-allow-origin'), 'https://site.test')
   assert.equal((await fetch(base + '/v1/posts')).headers.get('access-control-allow-origin'), '*')
+})
+
+test('serves the editor with a SPA fallback, never over API paths', async () => {
+  const home = await fetch(base + '/some/page')
+  assert.equal(home.status, 200); assert.match(await home.text(), /editor/)
+  assert.equal(home.headers.get('x-frame-options'), 'DENY'); assert.equal(home.headers.get('x-robots-tag'), 'noindex')
+  assert.equal((await fetch(base + '/v1/nope')).headers.get('content-type')?.includes('html'), false)
 })

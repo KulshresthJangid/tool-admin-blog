@@ -28,7 +28,8 @@ export function validatePost(input, { slugFromPath } = {}) {
   const p = input && typeof input === 'object' ? input : {}
   if (!SLUG.test(p.slug || '')) errors.push('slug: lowercase letters, digits and hyphens only')
   if (slugFromPath && p.slug !== slugFromPath) errors.push('slug in body does not match the URL')
-  for (const k of ['title', 'description', 'h1', 'excerpt', 'projectId']) if (!str(p[k])) errors.push(`${k}: required`)
+  for (const k of ['title', 'description', 'h1', 'excerpt']) if (!str(p[k])) errors.push(`${k}: required`)
+  if (typeof p.projectId !== 'string') errors.push('projectId: must be a string (empty means no related case study)')
   for (const k of ['datePublished', 'dateModified']) if (!DATE.test(p[k] || '')) errors.push(`${k}: use YYYY-MM-DD`)
   if (!Array.isArray(p.tags) || !p.tags.every(str)) errors.push('tags: array of non-empty strings')
   if (p.cta != null && (!CTA_VARIANTS.has(p.cta.variant) || !str(p.cta.hook))) errors.push('cta: needs a known variant and a hook')

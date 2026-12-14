@@ -1,4 +1,6 @@
 import express from 'express'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { validatePost } from './validate.js'
 import { checkPassword, makeToken, verifyToken, makeThrottle } from './auth.js'
 
@@ -12,6 +14,7 @@ export function createApp({ db, config, rebuilder }) {
   app.disable('x-powered-by')
   app.set('trust proxy', 1)
   app.use(express.json({ limit: '2mb' }))
+  app.use((_req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'X-Robots-Tag': 'noindex' }); next() })
 
   // Public reads are open to any origin. Admin calls only from the site and local dev.
   app.use((req, res, next) => {
@@ -99,6 +102,15 @@ export function createApp({ db, config, rebuilder }) {
     const r = rebuilder.start()
     res.status(r.ok ? 202 : 409).json(r.ok ? { started: true } : { error: r.reason })
   })
+
+  app.use('/v1', (_req, res) => res.status(404).json({ error: 'not found' }))
+
+  // The editor (web/dist) is served from the same origin, so the browser needs no CORS for admin calls.
+  const index = config.webDir && path.join(config.webDir, 'index.html')
+  if (index && existsSync(index)) {
+    app.use(express.static(config.webDir, { index: false }))
+    app.get(/^\/(?!v1\/|health$).*/, (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(index))
+  }
 
   app.use((err, _req, res, _next) => {
     if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid JSON' })
