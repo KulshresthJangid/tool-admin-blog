@@ -1,0 +1,18 @@
+{
+  "name": "blog-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Blog posts in MongoDB (blogDB) with a public read API and a single-admin write API.",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/api.test.js",
+    "set-password": "node src/cli.js set-password",
+    "migrate": "node scripts/migrate.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "^4.21.0",
+    "mongodb": "^6.9.0"
+  }
+}
