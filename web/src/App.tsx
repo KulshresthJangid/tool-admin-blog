@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Post, PostBlock } from './types'
 import { Block } from './Preview'
 
+const BLOG = 'https://blog.buildwithkulshresth.com'
 const API = '' // same origin: the editor is served by the API server itself
 const TOKEN_KEY = 'blog-admin-token'
 const CTA_VARIANTS = ['exposure', 'backend', 'auth'] as const
@@ -141,7 +142,7 @@ export default function App() {
     setBusy(false)
     if (!r.ok) return setMsg({ ok: false, text: [r.data.error, ...(r.data.details ?? [])].join(' · ') })
     setDraft(r.data); setIsNew(false); setDirty(false)
-    setMsg({ ok: true, text: d.status === 'published' ? 'Saved. Live after the next site rebuild.' : 'Draft saved.' })
+    setMsg({ ok: true, text: d.status === 'published' ? 'Saved. Press “Publish to site” to put it live (takes a few seconds).' : 'Draft saved.' })
     refresh()
   }
 
@@ -186,6 +187,7 @@ export default function App() {
               last rebuild {rebuild.exitCode === 0 ? 'succeeded' : 'FAILED'}
             </span>
           )}
+          <a className={btn} href={BLOG} target="_blank" rel="noopener noreferrer">View blog ↗</a>
           <button className={btn} onClick={publishSite} disabled={!rebuild?.enabled || rebuild.running}>Publish to site</button>
           <button className={btn} onClick={() => { sessionStorage.removeItem(TOKEN_KEY); setToken('') }}>Sign out</button>
         </div>
@@ -222,6 +224,7 @@ export default function App() {
                   <button className={primary} disabled={busy} onClick={() => save('published')}>{draft.status === 'published' ? 'Save' : 'Publish'}</button>
                   <button className={btn} disabled={busy} onClick={() => save('draft')}>Save as draft</button>
                   <button className={btn} onClick={() => setPreview((v) => !v)}>{preview ? 'Hide preview' : 'Show preview'}</button>
+                  {!isNew && draft.status === 'published' && <a className={btn} href={`${BLOG}/${draft.slug}`} target="_blank" rel="noopener noreferrer">View live ↗</a>}
                   {!isNew && <button className={btn + ' ml-auto !text-red-400'} onClick={remove}>Delete</button>}
                   {dirty && <span className="text-xs text-amber-400">unsaved</span>}
                   {msg && <span className={'text-sm ' + (msg.ok ? 'text-emerald-400' : 'text-red-400')}>{msg.text}</span>}

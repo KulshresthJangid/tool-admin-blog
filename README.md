@@ -31,3 +31,15 @@ First time: `git clone git@github.com:KulshresthJangid/tool-admin-blog.git /root
 `/etc/blog-api.env` (SELinux needs it outside /root), `cp deploy/tool-admin-blog.service /etc/systemd/system/`,
 `systemctl enable tool-admin-blog`, `bash deploy/nginx-admin-blog.sh`, then `./deploy.sh`. After that every update is
 `/root/apps/tool-admin-blog/deploy.sh`. DNS: `*.buildwithkulshresth.com` already points at nginx.
+
+## The public blog (blog.buildwithkulshresth.com)
+
+`blog-site/` renders the blog as static HTML straight from the posts API: its own landing page, one page per post
+(`/<slug>`), `sitemap.xml`, `feed.xml`, `robots.txt`, JSON-LD and canonical tags. `blog-site/build.sh` builds into
+`/var/www/blog-site` and swaps it in only if the verification passes (one h1, canonical, valid JSON-LD, no broken links,
+sitemap matches), so a bad post can never take the live blog down. This is what the editor's **Publish to site** button runs
+(about a second). It needs `BLOG_CONTACT_EMAIL` in the environment (`/etc/blog-api.env`); the address is never stored in the code.
+
+The portfolio (buildwithkulshresth.com) links to the blog and 301-redirects the old `/blog/<slug>` URLs here
+(`tic-tac-toe/deploy/nginx-blog-moved.sh`). Its footer and project pages list posts as of its last build.
+Server setup for the blog host: `bash deploy/nginx-blog-site.sh`, set `REBUILD_CMD=/root/apps/tool-admin-blog/blog-site/build.sh`.
