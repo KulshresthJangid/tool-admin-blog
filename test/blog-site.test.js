@@ -59,3 +59,11 @@ test('atomic write replaces the live directory and leaves no temp dirs', () => {
   writeAtomic(out, { 'index.html': 'two' }); assert.equal(readFileSync(path.join(out, 'index.html'), 'utf8'), 'two')
   assert.equal(existsSync(out + '.next') || existsSync(out + '.prev'), false)
 })
+
+test('every page loads analytics.js and the build ships it, with the same GA4 id as the portfolio', () => {
+  const { files, errors } = buildFiles(BLOG, [post()])
+  assert.deepEqual(errors, [])
+  for (const f of Object.keys(files).filter((n) => n.endsWith('.html'))) assert.ok(files[f].includes('<script src="/analytics.js" defer></script>'), f)
+  assert.match(files['analytics.js'], /G-NJTQN165Z3/)
+  assert.match(files['analytics.js'], /Europe\//)
+})

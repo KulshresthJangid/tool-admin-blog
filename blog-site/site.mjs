@@ -88,6 +88,7 @@ ${body}
   <p>© ${new Date().getFullYear()} Kulshresth Jangid. Software engineer, Jaipur, India.</p>
   <p><a href="${PORTFOLIO}/">Portfolio</a> · <a href="${LINKS.github}" rel="noopener noreferrer">GitHub</a> · <a href="${LINKS.linkedin}" rel="noopener noreferrer">LinkedIn</a> · <a href="${LINKS.x}" rel="noopener noreferrer">X</a> · <a href="mailto:${contactEmail()}">Email</a> · <a href="/feed.xml">RSS</a> · <a href="${PORTFOLIO}/privacy">Privacy</a></p>
 </div></footer>
+<script src="/analytics.js" defer></script>
 </body>
 </html>
 `
