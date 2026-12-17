@@ -45,7 +45,7 @@ function renderCta(post) {
   <p class="cta-hook">${esc(hook)}</p>
   <ul>${c.gets.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
   <p class="muted">Email me ${esc(c.send)}.</p>
-  <p><a class="btn" href="${esc(href)}" data-cta="post-cta-${esc(post.slug)}">${esc(c.button)}</a> <span class="muted">${esc(CTA_REPLY_PROMISE)}</span></p>
+  <p><!--email_off--><a class="btn" href="${esc(href)}" data-cta="post-cta-${esc(post.slug)}">${esc(c.button)}</a><!--/email_off--> <span class="muted">${esc(CTA_REPLY_PROMISE)}</span></p>
 </aside>`
 }
 
@@ -86,7 +86,7 @@ ${body}
 </main>
 <footer class="foot"><div class="wrap">
   <p>© ${new Date().getFullYear()} Kulshresth Jangid. Software engineer, Jaipur, India.</p>
-  <p><a href="${PORTFOLIO}/">Portfolio</a> · <a href="${LINKS.github}" rel="noopener noreferrer">GitHub</a> · <a href="${LINKS.linkedin}" rel="noopener noreferrer">LinkedIn</a> · <a href="${LINKS.x}" rel="noopener noreferrer">X</a> · <a href="mailto:${contactEmail()}">Email</a> · <a href="/feed.xml">RSS</a> · <a href="${PORTFOLIO}/privacy">Privacy</a></p>
+  <p><a href="${PORTFOLIO}/">Portfolio</a> · <a href="${LINKS.github}" rel="noopener noreferrer">GitHub</a> · <a href="${LINKS.linkedin}" rel="noopener noreferrer">LinkedIn</a> · <a href="${LINKS.x}" rel="noopener noreferrer">X</a> · <!--email_off--><a href="mailto:${contactEmail()}">Email</a><!--/email_off--> · <a href="/feed.xml">RSS</a> · <a href="${PORTFOLIO}/privacy">Privacy</a></p>
 </div></footer>
 <script src="/analytics.js" defer></script>
 </body>
@@ -135,7 +135,7 @@ ${posts.map(postCard).join('\n')}
 </section>
 <section class="about" aria-labelledby="about">
   <h2 id="about" class="section-title">About these notes</h2>
-  <p>I write about systems I have built or run, and I say when I did not test something myself. Posts about news name their sources. If one helps, or you think it is wrong, <a href="mailto:${contactEmail()}">email me</a>.</p>
+  <p>I write about systems I have built or run, and I say when I did not test something myself. Posts about news name their sources. If one helps, or you think it is wrong, <!--email_off--><a href="mailto:${contactEmail()}">email me</a><!--/email_off-->.</p>
   <p><a href="${PORTFOLIO}/about">About me</a> · <a href="${PORTFOLIO}/projects">Case studies</a> · <a href="${PORTFOLIO}/tools">Tools</a></p>
 </section>
 <script>
