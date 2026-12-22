@@ -5,6 +5,7 @@ import { createApp } from '../src/app.js'
 import { hashPassword } from '../src/auth.js'
 import { validatePost } from '../src/validate.js'
 import { makeRebuilder } from '../src/rebuild.js'
+import { parseSubmission, ensureFeedbackIndexes } from '../src/feedback.js'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -22,9 +23,9 @@ const call = (p, { method = 'GET', body, auth = true } = {}) => fetch(base + p, 
 
 before(async () => {
   client = new MongoClient(URL); await client.connect()
-  const db = client.db('blogdb_test_' + process.pid); await db.dropDatabase()
+  const db = client.db('blogdb_test_' + process.pid); await db.dropDatabase(); await ensureFeedbackIndexes(db)
   const webDir = mkdtempSync(path.join(tmpdir(), 'web-')); writeFileSync(path.join(webDir, 'index.html'), '<html>editor</html>')
-  const config = { adminPasswordHash: hashPassword('pw-123'), tokenSecret: 's3cret', adminOrigins: ['https://site.test'], webDir }
+  const config = { adminPasswordHash: hashPassword('pw-123'), tokenSecret: 's3cret', adminOrigins: ['https://site.test'], publicOrigins: ['https://blog.test'], webDir }
   const rebuilder = makeRebuilder({ cmd: 'echo built', logFile: '/tmp/blog-api-test-rebuild.log' })
   server = createApp({ db, config, rebuilder }).listen(0)
   base = 'http://127.0.0.1:' + server.address().port
@@ -90,4 +91,58 @@ test('serves the editor with a SPA fallback, never over API paths', async () => 
   assert.equal(home.status, 200); assert.match(await home.text(), /editor/)
   assert.equal(home.headers.get('x-frame-options'), 'DENY'); assert.equal(home.headers.get('x-robots-tag'), 'noindex')
   assert.equal((await fetch(base + '/v1/nope')).headers.get('content-type')?.includes('html'), false)
+})
+
+const fb = (ua, body, headers = {}) => fetch(base + '/v1/posts/fb-post/feedback', {
+  method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': ua, ...headers }, body: JSON.stringify(body),
+})
+
+test('feedback input is validated: reaction required, no links, name needed with a note', () => {
+  assert.ok(parseSubmission({}).error); assert.ok(parseSubmission({ kind: 'nope' }).error)
+  assert.ok(parseSubmission({ kind: 'love', note: 'nice' }).error)
+  assert.ok(parseSubmission({ kind: 'love', name: 'Bob', note: 'see http://spam.xyz' }).error)
+  assert.ok(parseSubmission({ kind: 'love', name: 'buy at spam.com' }).error)
+  assert.deepEqual(parseSubmission({ kind: 'useful' }), { kind: 'useful', name: '', note: '' })
+  const ok = parseSubmission({ kind: 'learned', name: '  Asha\u0000  K ', note: 'x'.repeat(900) })
+  assert.equal(ok.name, 'Asha K'); assert.equal(ok.note.length, 500)
+})
+
+test('reactions count at once and dedupe per visitor; names wait for approval; bots are dropped', async () => {
+  await call('/v1/admin/posts', { method: 'POST', body: post({ slug: 'fb-post' }) })
+  assert.equal((await fb('a', { kind: 'nope' })).status, 400)
+  assert.equal((await fb('a', { kind: 'love' }, { Origin: 'https://evil.test' })).status, 403)
+  let r = await (await fb('visitor-a', { kind: 'love' })).json()
+  assert.equal(r.counts.love, 1)
+  r = await (await fb('visitor-a', { kind: 'useful' })).json() // same visitor changes their mind: still one vote
+  assert.deepEqual([r.counts.love, r.counts.useful], [0, 1])
+  r = await (await fb('visitor-b', { kind: 'useful', name: 'Asha', note: 'Fixed my setup', elapsed: 9000 })).json()
+  assert.equal(r.counts.useful, 2); assert.equal(r.pending, true); assert.equal(r.notes.length, 0, 'not public before approval')
+  await fb('visitor-c', { kind: 'love', name: 'Bot', note: 'hi', elapsed: 100 }) // too fast: dropped silently
+  await fb('visitor-d', { kind: 'love', website: 'x' }) // honeypot: dropped silently
+  const pend = await (await call('/v1/admin/feedback')).json()
+  assert.equal(pend.pending, 1); assert.equal(pend.items[0].name, 'Asha'); assert.equal('vh' in pend.items[0], false)
+  assert.equal((await call('/v1/admin/feedback', { auth: false })).status, 401)
+  assert.equal((await call('/v1/admin/feedback/' + pend.items[0].id, { method: 'PUT', body: { action: 'approve' } })).status, 200)
+  const pub = await (await call('/v1/posts/fb-post/feedback', { auth: false })).json()
+  assert.equal(pub.notes.length, 1); assert.equal(pub.notes[0].name, 'Asha'); assert.equal(pub.counts.useful, 2); assert.equal(pub.counts.love, 0)
+  assert.equal(JSON.stringify(pub).includes('vh'), false)
+})
+
+test('rejecting clears the text but keeps the vote; delete removes it; drafts and unknown slugs 404', async () => {
+  await fb('visitor-e', { kind: 'love', name: 'Spammer', note: 'rude', elapsed: 5000 })
+  const pend = await (await call('/v1/admin/feedback')).json()
+  const id = pend.items.find((i) => i.name === 'Spammer').id
+  assert.equal((await call('/v1/admin/feedback/' + id, { method: 'PUT', body: { action: 'reject' } })).status, 200)
+  assert.equal((await (await call('/v1/admin/feedback')).json()).pending, 0)
+  assert.equal((await (await call('/v1/posts/fb-post/feedback', { auth: false })).json()).counts.love, 1)
+  assert.equal((await call('/v1/admin/feedback/' + id, { method: 'DELETE' })).status, 200)
+  assert.equal((await call('/v1/admin/feedback/not-an-id', { method: 'DELETE' })).status, 400)
+  assert.equal((await call('/v1/posts/missing/feedback', { auth: false })).status, 404)
+})
+
+test('feedback CORS is limited to the blog origin', async () => {
+  const ok = await fetch(base + '/v1/posts/fb-post/feedback', { method: 'OPTIONS', headers: { Origin: 'https://blog.test' } })
+  assert.equal(ok.headers.get('access-control-allow-origin'), 'https://blog.test')
+  const no = await fetch(base + '/v1/posts/fb-post/feedback', { method: 'OPTIONS', headers: { Origin: 'https://evil.test' } })
+  assert.equal(no.headers.get('access-control-allow-origin'), null)
 })

@@ -5,6 +5,8 @@ import { CTA_REPLY_PROMISE, CTA, DEFAULT_CTA } from './cta.mjs'
 export const PORTFOLIO = 'https://buildwithkulshresth.com'
 // The contact address comes from the environment (BLOG_CONTACT_EMAIL), never from this file.
 export const contactEmail = () => process.env.BLOG_CONTACT_EMAIL || ''
+// Reactions and notes are stored by the blog API; the page talks to it from the browser (see engage.js).
+export const engageApi = () => (process.env.BLOG_ENGAGE_API || 'https://admin.buildwithkulshresth.com').replace(/\/$/, '')
 export const LINKS = {
   github: 'https://github.com/KulshresthJangid',
   linkedin: 'https://www.linkedin.com/in/kulshresth-jangid/',
@@ -49,7 +51,14 @@ function renderCta(post) {
 </aside>`
 }
 
-function shell({ blog, title, description, canonical, type = 'website', ld = [], body, noindex = false }) {
+function renderEngage(post) {
+  return `<section class="engage" id="engage" data-slug="${esc(post.slug)}" data-api="${esc(engageApi())}" aria-labelledby="engage-h">
+  <h2 id="engage-h" class="section-title">Was this useful?</h2>
+  <noscript><p class="muted">Reactions and notes need JavaScript turned on.</p></noscript>
+</section>`
+}
+
+function shell({ blog, title, description, canonical, type = 'website', ld = [], body, noindex = false, extraScript = '' }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -88,7 +97,7 @@ ${body}
   <p>© ${new Date().getFullYear()} Kulshresth Jangid. Software engineer, Jaipur, India.</p>
   <p><a href="${PORTFOLIO}/">Portfolio</a> · <a href="${LINKS.github}" rel="noopener noreferrer">GitHub</a> · <a href="${LINKS.linkedin}" rel="noopener noreferrer">LinkedIn</a> · <a href="${LINKS.x}" rel="noopener noreferrer">X</a> · <!--email_off--><a href="mailto:${contactEmail()}">Email</a><!--/email_off--> · <a href="/feed.xml">RSS</a> · <a href="${PORTFOLIO}/privacy">Privacy</a></p>
 </div></footer>
-<script src="/analytics.js" defer></script>
+<script src="/analytics.js" defer></script>${extraScript}
 </body>
 </html>
 `
@@ -172,6 +181,7 @@ export function renderPost(blog, post, posts, { projectLinkOk = false } = {}) {
 ${post.body.map(renderBlock).join('\n')}
   </div>
   ${renderCta(post)}
+  ${renderEngage(post)}
   ${project}
   <p class="tags">${post.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</p>
 </article>
@@ -180,6 +190,7 @@ ${more.map(postCard).join('\n')}
 </ul><p><a href="/">All notes →</a></p></section>`
   return shell({
     blog, title: post.title, description: post.description, canonical: url, type: 'article', body,
+    extraScript: '\n<script src="/engage.js" defer></script>',
     ld: [
       { '@context': 'https://schema.org', '@type': 'TechArticle', headline: post.h1, description: post.description, url, mainEntityOfPage: url, image: OG_IMAGE,
         datePublished: isoDate(post.datePublished), dateModified: isoDate(post.dateModified), author: AUTHOR, publisher: AUTHOR, keywords: post.tags.join(', '), inLanguage: 'en' },

@@ -33,6 +33,7 @@ export function buildFiles(blog, posts, { projectOk = () => false } = {}) {
     'robots.txt': renderRobots(blog),
     'style.css': readFileSync(path.join(here, 'style.css'), 'utf8'),
     'analytics.js': readFileSync(path.join(here, 'analytics.js'), 'utf8'),
+    'engage.js': readFileSync(path.join(here, 'engage.js'), 'utf8'),
   }
   for (const p of sorted) files[`${p.slug}.html`] = renderPost(blog, p, sorted, { projectLinkOk: projectOk(p.projectId) })
   errors.push(...verify(blog, files, sorted))
@@ -60,7 +61,10 @@ export function verify(blog, files, posts) {
       if (t === '/' || t === '/style.css' || t === '/feed.xml') continue
       if (!files[t.slice(1) + '.html']) errs.push(`${where}: broken internal link ${t}`)
     }
-    const allowedScripts = count(/<script type="application\/ld\+json">/g) + (f === 'index.html' ? 1 : 0) + 1 // + the analytics.js tag
+    const isPost = f !== 'index.html'
+    const allowedScripts = count(/<script type="application\/ld\+json">/g) + (f === 'index.html' ? 1 : 0) + 1 + (isPost ? 1 : 0) // + analytics.js, + engage.js on posts
+    if (isPost && !h.includes('<script src="/engage.js" defer></script>')) errs.push(`${where}: engage.js tag missing`)
+    if (isPost && !/<section class="engage" id="engage" data-slug="[^"]+" data-api="https?:\/\/[^"]+"/.test(h)) errs.push(`${where}: reactions section missing`)
     if (!h.includes('<script src="/analytics.js" defer></script>')) errs.push(`${where}: analytics.js tag missing`)
     if (count(/<script[\s>]/gi) !== allowedScripts) errs.push(`${where}: unexpected <script> tag in the page`)
   }

@@ -23,6 +23,16 @@ Editor dev with hot reload: run the server above, then `cd web && npm run dev` (
 Env: `MONGO_URL`, `MONGO_DB` (default `blogdb`), `ADMIN_PASSWORD_HASH`, `TOKEN_SECRET`, `PORT` (3010), `REBUILD_CMD`,
 `REBUILD_LOG`, `WEB_DIR`, `ADMIN_ORIGINS`. Tests need a Mongo: `docker run -d --rm -p 27018:27017 mongo:7 && npm test`.
 
+## Reader reactions and notes
+
+Each post page has a "Was this useful?" row (👍 Useful, 🔥 Great, 💡 Learned something). A reaction counts at once; the reader may then add a
+name and a note, which stay hidden until approved in the editor's **Feedback** panel (Approve / Reject / Delete).
+- Public: `GET|POST /v1/posts/:slug/feedback` (CORS limited to `PUBLIC_ORIGINS`, default the blog). Admin: `GET /v1/admin/feedback?status=pending|approved`, `PUT|DELETE /v1/admin/feedback/:id`.
+- Spam control: honeypot field, minimum fill time, 20 writes per 10 min per IP, no links in names or notes, moderation before anything is shown.
+- Privacy: no email is collected; the visitor key is an HMAC of IP + user agent (needs `TOKEN_SECRET`), the raw IP is never stored.
+- Env: `PUBLIC_ORIGINS`, `TRUST_CF_IP=1` (only if all traffic really comes through Cloudflare, so the real IP is used), and for the blog build `BLOG_ENGAGE_API` (default `https://admin.buildwithkulshresth.com`).
+- After deploying, press **Publish to site** once so existing posts get the new section.
+
 Load posts from JSON: `MONGO_URL=... node scripts/migrate.mjs ../tic-tac-toe/src/data/posts.snapshot.json`.
 
 ## Deploy (homelab, as root)

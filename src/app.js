@@ -3,10 +3,12 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { validatePost } from './validate.js'
 import { checkPassword, makeToken, verifyToken, makeThrottle } from './auth.js'
+import { registerFeedback } from './feedback.js'
 
 const PUBLIC_FIELDS = { _id: 0, status: 0 }
 
-export function createApp({ db, config, rebuilder }) {
+export function createApp({ db, config: cfg, rebuilder }) {
+  const config = { publicOrigins: ['https://blog.buildwithkulshresth.com'], ...cfg }
   const posts = db.collection('posts')
   const revisions = db.collection('revisions')
   const throttle = makeThrottle()
@@ -20,7 +22,9 @@ export function createApp({ db, config, rebuilder }) {
   app.use((req, res, next) => {
     const origin = req.headers.origin
     const isAdmin = req.path.startsWith('/v1/admin')
-    if (!isAdmin) res.set('Access-Control-Allow-Origin', '*')
+    const isFeedback = /^\/v1\/posts\/[^/]+\/feedback$/.test(req.path) // reader reactions: only the blog origin may call these
+    if (isFeedback) { if (origin && config.publicOrigins.includes(origin)) res.set({ 'Access-Control-Allow-Origin': origin, Vary: 'Origin' }) }
+    else if (!isAdmin) res.set('Access-Control-Allow-Origin', '*')
     else if (origin && config.adminOrigins.includes(origin)) res.set({ 'Access-Control-Allow-Origin': origin, Vary: 'Origin' })
     res.set({ 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS' })
     if (req.method === 'OPTIONS') return res.sendStatus(204)
@@ -58,6 +62,8 @@ export function createApp({ db, config, rebuilder }) {
     next()
   }
   app.use('/v1/admin', (req, res, next) => (req.path === '/login' ? next() : guard(req, res, next)))
+
+  registerFeedback(app, { db, config }) // public /v1/posts/:slug/feedback + admin /v1/admin/feedback (after the guard above)
 
   app.get('/v1/admin/posts', async (_req, res) => {
     const list = await posts.find({}, { projection: { _id: 0 } }).sort({ dateModified: -1, slug: 1 }).toArray()

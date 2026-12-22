@@ -67,3 +67,14 @@ test('every page loads analytics.js and the build ships it, with the same GA4 id
   assert.match(files['analytics.js'], /G-NJTQN165Z3/)
   assert.match(files['analytics.js'], /Europe\//)
 })
+
+test('every post page has the reactions section and engage.js; the landing page does not', () => {
+  const { files, errors } = buildFiles(BLOG, [post()])
+  assert.deepEqual(errors, [])
+  assert.ok(files['engage.js'], 'engage.js is shipped')
+  assert.match(files['first-post.html'], /<section class="engage" id="engage" data-slug="first-post" data-api="https:\/\/admin\.buildwithkulshresth\.com"/)
+  assert.ok(files['first-post.html'].includes('<script src="/engage.js" defer></script>'))
+  assert.equal(files['index.html'].includes('engage.js'), false)
+  assert.equal(/AggregateRating|"Review"/.test(files['first-post.html']), false, 'no self-serving rating markup')
+  assert.equal(/innerHTML|insertAdjacentHTML|document\.write/.test(files['engage.js']), false, 'engage.js only uses textContent')
+})

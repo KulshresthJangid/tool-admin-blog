@@ -8,6 +8,8 @@ const API = '' // same origin: the editor is served by the API server itself
 const TOKEN_KEY = 'blog-admin-token'
 const CTA_VARIANTS = ['exposure', 'backend', 'auth'] as const
 type Draft = Post & { status: 'draft' | 'published' }
+type FeedbackItem = { id: string; slug: string; kind: string; name: string; note: string; status: string; updatedAt: string }
+const KIND_ICON: Record<string, string> = { useful: '👍', love: '🔥', learned: '💡' }
 type RebuildState = { enabled: boolean; running: boolean; exitCode: number | null; startedAt: string | null; log: string }
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -76,6 +78,10 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState(true)
   const [rebuild, setRebuild] = useState<RebuildState | null>(null)
+  const [view, setView] = useState<'posts' | 'feedback'>('posts')
+  const [fbStatus, setFbStatus] = useState<'pending' | 'approved'>('pending')
+  const [fb, setFb] = useState<FeedbackItem[]>([])
+  const [pendingCount, setPendingCount] = useState(0)
 
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
     const res = await fetch(API + path, {
@@ -93,6 +99,17 @@ export default function App() {
   }, [api])
 
   useEffect(() => { if (token) refresh() }, [token, refresh])
+  const loadFeedback = useCallback(async () => {
+    const r = await api('/v1/admin/feedback?status=' + fbStatus)
+    if (r.ok) { setFb(r.data.items); setPendingCount(r.data.pending) }
+  }, [api, fbStatus])
+  useEffect(() => { if (token) loadFeedback() }, [token, loadFeedback, view])
+  async function moderate(id: string, action: 'approve' | 'reject' | 'delete') {
+    if (action === 'delete' && !confirm('Delete this reaction completely?')) return
+    const r = action === 'delete' ? await api('/v1/admin/feedback/' + id, { method: 'DELETE' })
+      : await api('/v1/admin/feedback/' + id, { method: 'PUT', body: JSON.stringify({ action }) })
+    if (r.ok) loadFeedback(); else setMsg({ ok: false, text: r.data.error ?? 'Could not update' })
+  }
   useEffect(() => {
     if (!token) return
     let stop = false
@@ -187,6 +204,9 @@ export default function App() {
               last rebuild {rebuild.exitCode === 0 ? 'succeeded' : 'FAILED'}
             </span>
           )}
+          <button className={btn + (view === 'feedback' ? ' !border-emerald-500' : '')} onClick={() => setView(view === 'feedback' ? 'posts' : 'feedback')}>
+            Feedback{pendingCount > 0 && <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-black">{pendingCount}</span>}
+          </button>
           <a className={btn} href={BLOG} target="_blank" rel="noopener noreferrer">View blog ↗</a>
           <button className={btn} onClick={publishSite} disabled={!rebuild?.enabled || rebuild.running}>Publish to site</button>
           <button className={btn} onClick={() => { sessionStorage.removeItem(TOKEN_KEY); setToken('') }}>Sign out</button>
@@ -215,7 +235,29 @@ export default function App() {
         </aside>
 
         <main className="p-4">
-          {!draft ? (
+          {view === 'feedback' ? (
+            <section className="mx-auto max-w-3xl space-y-3">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-medium text-neutral-300">Reader feedback</h2>
+                <button className={btn + (fbStatus === 'pending' ? ' !border-emerald-500' : '')} onClick={() => setFbStatus('pending')}>Waiting for review</button>
+                <button className={btn + (fbStatus === 'approved' ? ' !border-emerald-500' : '')} onClick={() => setFbStatus('approved')}>Shown on the blog</button>
+              </div>
+              {fb.length === 0 && <p className="mt-8 text-center text-neutral-500">{fbStatus === 'pending' ? 'Nothing waiting.' : 'No approved notes yet.'}</p>}
+              {fb.map((i) => (
+                <div key={i.id} className="rounded border border-neutral-800 p-3">
+                  <p className="text-xs text-neutral-500">{i.slug} · {new Date(i.updatedAt).toLocaleString()}</p>
+                  <p className="mt-1 text-sm"><strong>{i.name}</strong> {KIND_ICON[i.kind] ?? ''}{!i.note && <span className="text-neutral-500"> reacted</span>}</p>
+                  {i.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-300">{i.note}</p>}
+                  <div className="mt-3 flex gap-2">
+                    {i.status === 'pending' && <button className={primary + ' !py-1'} onClick={() => moderate(i.id, 'approve')}>Approve</button>}
+                    <button className={btn} onClick={() => moderate(i.id, 'reject')}>{i.status === 'pending' ? 'Reject' : 'Hide'}</button>
+                    <button className={btn + ' ml-auto !text-red-400'} onClick={() => moderate(i.id, 'delete')}>Delete</button>
+                  </div>
+                </div>
+              ))}
+              <p className="text-xs text-neutral-500">Reject and Hide remove the name and note but keep the vote count. Delete removes the vote too.</p>
+            </section>
+          ) : !draft ? (
             <p className="mt-10 text-center text-neutral-500">Pick a post on the left, or start a new one.</p>
           ) : (
             <div className={'grid gap-6 ' + (preview ? 'xl:grid-cols-2' : '')}>
